@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: job-scheduler
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/scheduler}
+    username: ${DB_USERNAME:scheduler}
+    password: ${DB_PASSWORD:scheduler}
+    hikari:
+      maximum-pool-size: 12
+      pool-name: scheduler-pool
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+scheduler:
+  # Set false in tests / read-only replicas: the node then serves the API but never fires jobs.
+  poller-enabled: ${POLLER_ENABLED:true}
+  poll-interval-ms: ${POLL_INTERVAL_MS:5000}
+  # Max jobs claimed per poll tick. Bounds the work one tick can queue.
+  batch-size: 50
+  # Bounded pool that actually runs jobs, so a slow job never blocks the poll thread.
+  worker-pool-size: 8
+  worker-queue-capacity: 200
+  # What to do with fire times that elapsed while every node was down. See plan.md §12.
+  missed-run-policy: ${MISSED_RUN_POLICY:SKIP}
+  instance-id: ${INSTANCE_ID:}
+  retry:
+    base-delay-ms: 500
+    max-delay-ms: 30000
+    jitter-ms: 250
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%-24.24thread] %-5level %-32.32logger{32} : %msg%n"
+  level:
+    com.example.jobscheduler: INFO
+    net.javacrumbs.shedlock: INFO

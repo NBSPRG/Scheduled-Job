@@ -1,0 +1,66 @@
+# Three named replicas rather than `--scale`, so each instance's logs carry its own
+# INSTANCE_ID and the "only one node ran this fire time" claim is directly readable.
+#
+#   docker compose up --build
+#
+# No load balancer: replicas are not individually addressable by design. They coordinate
+# only through Postgres — ShedLock for the poll tick, a unique index for the fire time.
+
+x-app: &app
+  build:
+    context: .
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &app-env
+    DB_URL: jdbc:postgresql://postgres:5432/scheduler
+    DB_USERNAME: scheduler
+    DB_PASSWORD: scheduler
+    POLL_INTERVAL_MS: "2000"
+    MISSED_RUN_POLICY: SKIP
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: scheduler
+      POSTGRES_USER: scheduler
+      POSTGRES_PASSWORD: scheduler
+    ports:
+      - "5432:5432"
+    healthcheck:
+      # Replicas must not start before migrations can run.
+      test: ["CMD-SHELL", "pg_isready -U scheduler -d scheduler"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  app-1:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: node-1
+    ports:
+      - "8081:8080"
+
+  app-2:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: node-2
+    ports:
+      - "8082:8080"
+
+  app-3:
+    <<: *app
+    environment:
+      <<: *app-env
+      INSTANCE_ID: node-3
+    ports:
+      - "8083:8080"
+
+volumes:
+  postgres-data:
